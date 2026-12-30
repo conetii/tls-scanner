@@ -9,8 +9,12 @@ from rich.text import Text
 from tls_scanner.models import DomainIntel, EndpointScan, IPIntel, ScanReport
 
 
+def format_endpoint(ip: str, port: int) -> str:
+    return f"[{ip}]:{port}" if ":" in ip else f"{ip}:{port}"
+
+
 def render_report(report: ScanReport, no_color: bool = False) -> None:
-    console = Console(no_color=no_color, highlight=False)
+    console = Console(no_color=no_color, highlight=False, markup=False)
     console.rule(f"TLS Scanner: {report.target.raw}")
     render_target(console, report)
     if report.domain_intel is not None:
@@ -24,14 +28,17 @@ def render_report(report: ScanReport, no_color: bool = False) -> None:
     if not report.endpoints:
         if report_has_scope_neighbors(report):
             console.print(
-                "[bold yellow]No TLS/STARTTLS detected on the target itself, "
-                "but nearby TLS services in the same network scope are listed above.[/bold yellow]"
+                "No TLS/STARTTLS detected on the target itself, "
+                "but nearby TLS services in the same network scope are listed above.",
+                style="bold yellow",
             )
-        console.print("[bold red]No TLS/STARTTLS endpoints found on the scanned target ports.[/bold red]")
+        console.print("No TLS/STARTTLS endpoints found on the scanned target ports.", style="bold red")
 
 
 def render_target(console: Console, report: ScanReport) -> None:
     grid = Table.grid(padding=(0, 2))
+    grid.add_column(no_wrap=True)
+    grid.add_column(overflow="fold")
     grid.add_row("Type", report.target.kind)
     grid.add_row("Normalized", report.target.normalized)
     grid.add_row("SNI", report.target.sni or "not set")
@@ -42,13 +49,13 @@ def render_target(console: Console, report: ScanReport) -> None:
 
 
 def render_domain_intel(console: Console, intel: DomainIntel) -> None:
-    table = Table(title="DNS", box=box.SIMPLE_HEAVY)
-    table.add_column("Type", style="cyan", no_wrap=True)
-    table.add_column("Value")
+    table = Table(title="DNS", box=box.SIMPLE_HEAVY, collapse_padding=True)
+    table.add_column("Type", style="cyan", overflow="fold")
+    table.add_column("Value", overflow="fold")
     for key in sorted(intel.records):
         item = intel.records[key]
         if item.error:
-            value = f"[red]{item.error}[/red]"
+            value = Text(item.error, style="red")
         elif item.values:
             value = "\n".join(item.values)
         else:
@@ -61,9 +68,9 @@ def render_domain_intel(console: Console, intel: DomainIntel) -> None:
 
 
 def render_ip_intel(console: Console, intel: IPIntel) -> None:
-    table = Table(title=f"IP Intelligence: {intel.ip}", box=box.SIMPLE_HEAVY)
-    table.add_column("Field", style="cyan", no_wrap=True)
-    table.add_column("Value")
+    table = Table(title=f"IP Intelligence: {intel.ip}", box=box.SIMPLE_HEAVY, collapse_padding=True)
+    table.add_column("Field", style="cyan", overflow="fold")
+    table.add_column("Value", overflow="fold")
     table.add_row("PTR", "\n".join(intel.ptr) if intel.ptr else "-")
     if intel.ripe is not None:
         table.add_row("Prefix", intel.ripe.prefix or "-")
@@ -86,22 +93,23 @@ def render_ip_intel(console: Console, intel: IPIntel) -> None:
                 )
             table.add_row("Geo", "\n".join(rows))
         if intel.ripe.error:
-            table.add_row("RIPEstat Error", f"[red]{intel.ripe.error}[/red]")
+            table.add_row("RIPEstat Error", Text(intel.ripe.error, style="red"))
     console.print(table)
 
     if intel.scope_neighbors:
         for neighbor_set in intel.scope_neighbors:
             neighbors = Table(
-                title=f"TLS services near {intel.ip}:{neighbor_set.port} ({neighbor_set.transport})",
+                title=Text(f"TLS services near {format_endpoint(intel.ip, neighbor_set.port)} ({neighbor_set.transport})"),
                 box=box.SIMPLE_HEAVY,
+                collapse_padding=True,
                 show_lines=True,
                 expand=True,
             )
-            neighbors.add_column("Rank", no_wrap=True)
-            neighbors.add_column("IP / Delta", style="cyan", no_wrap=True)
-            neighbors.add_column("SNI / Group")
-            neighbors.add_column("Details")
-            neighbors.add_column("Scope")
+            neighbors.add_column("Rank", overflow="fold")
+            neighbors.add_column("IP / Delta", style="cyan", overflow="fold")
+            neighbors.add_column("SNI / Group", overflow="fold")
+            neighbors.add_column("Details", overflow="fold")
+            neighbors.add_column("Scope", overflow="fold")
             for index, item in enumerate(neighbor_set.neighbors, start=1):
                 identity = Text(item.sni or "-", style="bold" if index == 1 else "")
                 if item.group and item.group != item.sni:
@@ -139,9 +147,9 @@ def render_ip_intel(console: Console, intel: IPIntel) -> None:
 
 
 def render_rdap(console: Console, rdap, title: str) -> None:
-    table = Table(title=title, box=box.SIMPLE_HEAVY)
-    table.add_column("Field", style="cyan", no_wrap=True)
-    table.add_column("Value")
+    table = Table(title=title, box=box.SIMPLE_HEAVY, collapse_padding=True)
+    table.add_column("Field", style="cyan", overflow="fold")
+    table.add_column("Value", overflow="fold")
     table.add_row("Handle", rdap.handle or "-")
     table.add_row("Name", rdap.name or "-")
     table.add_row("Country", rdap.country or "-")
@@ -175,14 +183,14 @@ def render_rdap(console: Console, rdap, title: str) -> None:
         table.add_row("Entities", "-")
     table.add_row("Source", rdap.raw_source or "-")
     if rdap.error:
-        table.add_row("Error", f"[red]{rdap.error}[/red]")
+        table.add_row("Error", Text(rdap.error, style="red"))
     console.print(table)
 
 
 def render_ports(console: Console, open_ports: dict[str, list[int]]) -> None:
-    table = Table(title="Open TCP ports", box=box.SIMPLE_HEAVY)
-    table.add_column("IP", style="cyan", no_wrap=True)
-    table.add_column("Ports")
+    table = Table(title="Open TCP ports", box=box.SIMPLE_HEAVY, collapse_padding=True)
+    table.add_column("IP", style="cyan", overflow="fold")
+    table.add_column("Ports", overflow="fold")
     for ip, ports in open_ports.items():
         table.add_row(ip, ", ".join(map(str, ports)) if ports else "-")
     console.print(table)
@@ -191,27 +199,41 @@ def render_ports(console: Console, open_ports: dict[str, list[int]]) -> None:
 def render_endpoint_summary(console: Console, endpoints: list[EndpointScan]) -> None:
     if not endpoints:
         return
-    table = Table(title="TLS Summary", box=box.SIMPLE_HEAVY)
-    table.add_column("Endpoint", style="cyan", no_wrap=True)
-    table.add_column("Service", no_wrap=True)
-    table.add_column("Transport", no_wrap=True)
-    table.add_column("Versions")
-    table.add_column("Best")
-    table.add_column("Score", justify="right")
-    table.add_column("Warnings")
+    table = Table(title="TLS Summary", box=box.SIMPLE_HEAVY, collapse_padding=True)
+    table.add_column("Endpoint", style="cyan", min_width=16, overflow="fold")
+    table.add_column("Service", overflow="fold")
+    compact = console.width < 100
+    if not compact:
+        table.add_column("Transport", overflow="fold")
+        table.add_column("Versions", overflow="fold")
+        table.add_column("Best", overflow="fold")
+    else:
+        table.add_column("TLS", min_width=24, overflow="fold")
+    table.add_column("Score", justify="right", overflow="fold")
+    table.add_column("Warnings", overflow="fold")
     for endpoint in endpoints:
         versions = ", ".join(item.version for item in endpoint.versions if item.supported) or "-"
         best = f"{endpoint.best_version or '-'} / {endpoint.best_cipher or '-'}"
         warnings = "\n".join(endpoint.warnings) if endpoint.warnings else "-"
-        table.add_row(
-            f"{endpoint.ip}:{endpoint.port}",
-            endpoint.service,
-            endpoint.transport,
-            versions,
-            best,
-            str(endpoint.score),
-            warnings,
-        )
+        address = Text(format_endpoint(endpoint.ip, endpoint.port))
+        if compact:
+            table.add_row(
+                address,
+                f"{endpoint.service}\n{endpoint.transport}",
+                f"{versions}\nBest: {endpoint.best_version or '-'}\n{endpoint.best_cipher or '-'}",
+                str(endpoint.score),
+                warnings,
+            )
+        else:
+            table.add_row(
+                address,
+                endpoint.service,
+                endpoint.transport,
+                versions,
+                best,
+                str(endpoint.score),
+                warnings,
+            )
     console.print(table)
 
 
@@ -225,7 +247,9 @@ def report_has_scope_neighbors(report: ScanReport) -> bool:
 
 def render_endpoint_detail(console: Console, endpoint: EndpointScan) -> None:
     meta = Table.grid(padding=(0, 2))
-    meta.add_row("Endpoint", f"{endpoint.ip}:{endpoint.port}")
+    meta.add_column(no_wrap=True)
+    meta.add_column(overflow="fold")
+    meta.add_row("Endpoint", Text(format_endpoint(endpoint.ip, endpoint.port)))
     meta.add_row("Service", endpoint.service)
     meta.add_row("Transport", endpoint.transport)
     meta.add_row("Negotiated", endpoint.protocol or "-")
@@ -236,12 +260,12 @@ def render_endpoint_detail(console: Console, endpoint: EndpointScan) -> None:
     meta.add_row("Verification", endpoint.verification or "-")
     meta.add_row("Temp Key / Group", endpoint.temp_key or "-")
     meta.add_row("Score", str(endpoint.score))
-    console.print(Panel(meta, title=f"TLS Detail: {endpoint.ip}:{endpoint.port}", border_style="green"))
+    console.print(Panel(meta, title=Text(f"TLS Detail: {format_endpoint(endpoint.ip, endpoint.port)}"), border_style="green"))
 
     if endpoint.cert is not None:
-        cert_table = Table(box=box.SIMPLE_HEAVY)
-        cert_table.add_column("Field", style="cyan", no_wrap=True)
-        cert_table.add_column("Value")
+        cert_table = Table(box=box.SIMPLE_HEAVY, collapse_padding=True)
+        cert_table.add_column("Field", style="cyan", overflow="fold")
+        cert_table.add_column("Value", overflow="fold")
         cert_table.add_row("Subject", endpoint.cert.subject or "-")
         cert_table.add_row("Issuer", endpoint.cert.issuer or "-")
         cert_table.add_row("SAN", "\n".join(endpoint.cert.san) if endpoint.cert.san else "-")
@@ -256,11 +280,11 @@ def render_endpoint_detail(console: Console, endpoint: EndpointScan) -> None:
         console.print(cert_table)
 
     if endpoint.neighbors:
-        neighbors = Table(title="Related services / SNI candidates", box=box.SIMPLE_HEAVY)
-        neighbors.add_column("SNI", style="cyan")
-        neighbors.add_column("IP")
-        neighbors.add_column("Source")
-        neighbors.add_column("Same IP", no_wrap=True)
+        neighbors = Table(title="Related services / SNI candidates", box=box.SIMPLE_HEAVY, collapse_padding=True)
+        neighbors.add_column("SNI", style="cyan", overflow="fold")
+        neighbors.add_column("IP", overflow="fold")
+        neighbors.add_column("Source", overflow="fold")
+        neighbors.add_column("Same IP", overflow="fold")
         for item in endpoint.neighbors:
             neighbors.add_row(
                 item.sni or "-",
@@ -271,41 +295,57 @@ def render_endpoint_detail(console: Console, endpoint: EndpointScan) -> None:
         console.print(neighbors)
 
     if endpoint.network_neighbors:
-        network_neighbors = Table(title="Network neighbors by prefix / range / handle", box=box.SIMPLE_HEAVY)
-        network_neighbors.add_column("IP", style="cyan", no_wrap=True)
-        network_neighbors.add_column("Delta", no_wrap=True)
-        network_neighbors.add_column("SNI", style="cyan")
-        network_neighbors.add_column("Group", no_wrap=True)
-        network_neighbors.add_column("PTR")
-        network_neighbors.add_column("Scopes", no_wrap=True)
-        network_neighbors.add_column("Source")
+        network_neighbors = Table(title="Network neighbors by prefix / range / handle", box=box.SIMPLE_HEAVY, collapse_padding=True)
+        network_neighbors.add_column("IP / Delta", style="cyan", overflow="fold")
+        network_neighbors.add_column("SNI / Group", overflow="fold")
+        network_neighbors.add_column("PTR / Source", overflow="fold")
+        network_neighbors.add_column("Scopes", overflow="fold")
         for item in endpoint.network_neighbors:
+            distance = str(item.distance) if item.distance is not None else "-"
+            identity = Text(item.sni or "-")
+            if item.group and item.group != item.sni:
+                identity.append(f"\nGroup: {item.group}", style="dim")
             network_neighbors.add_row(
-                item.ip or "-",
-                str(item.distance) if item.distance is not None else "-",
-                item.sni or "-",
-                item.group or "-",
-                item.ptr or "-",
-                ", ".join(item.match_scopes) if item.match_scopes else "-",
-                ", ".join(item.sources) if item.sources else "-",
+                f"{item.ip or '-'}\nΔ {distance}",
+                identity,
+                f"{item.ptr or '-'}\n{', '.join(item.sources) or '-'}",
+                "\n".join(item.match_scopes) or "-",
             )
         console.print(network_neighbors)
 
-    versions = Table(title="Supported TLS versions and cipher suites", box=box.SIMPLE_HEAVY)
-    versions.add_column("Version", style="cyan", no_wrap=True)
-    versions.add_column("Status", no_wrap=True)
-    versions.add_column("Handshake")
-    versions.add_column("Accepted")
-    versions.add_column("Error")
+    versions = Table(title="Supported TLS versions and cipher suites", box=box.SIMPLE_HEAVY, collapse_padding=True)
+    versions.add_column("Version", style="cyan", overflow="fold")
+    versions.add_column("Status", overflow="fold")
+    compact = console.width < 100
+    if compact:
+        versions.add_column("Handshake / accepted", overflow="fold")
+    else:
+        versions.add_column("Handshake", overflow="fold")
+        versions.add_column("Accepted", overflow="fold")
+        versions.add_column("Error", overflow="fold")
     for item in endpoint.versions:
         accepted = render_cipher_list(item.accepted_ciphers)
-        versions.add_row(
-            item.version,
-            "[green]yes[/green]" if item.supported else "[red]no[/red]",
-            item.handshake_cipher or "-",
-            accepted,
-            item.error or "-",
-        )
+        status = Text("yes", style="green") if item.supported else Text("no", style="red")
+        if compact:
+            details = Text()
+            if item.handshake_cipher:
+                details.append(f"Handshake: {item.handshake_cipher}\n")
+            if item.accepted_ciphers:
+                details.append("Accepted:\n")
+                details.append_text(accepted)
+            if item.error:
+                if details:
+                    details.append("\n")
+                details.append(item.error, style="dim")
+            versions.add_row(item.version, status, details or Text("-"))
+        else:
+            versions.add_row(
+                item.version,
+                status,
+                item.handshake_cipher or "-",
+                accepted,
+                item.error or "-",
+            )
     console.print(versions)
 
     if endpoint.warnings:
@@ -323,7 +363,7 @@ def render_cipher_list(items) -> Text:
     text = Text()
     for index, item in enumerate(items, start=1):
         if index > 1:
-            text.append(", ")
+            text.append("\n")
         style = "bold green" if item.preferred else None
         label = item.standard_name
         if item.preferred:
