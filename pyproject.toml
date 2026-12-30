@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tls-scanner"
+version = "0.1.0"
+description = "TLS/STARTTLS scanner with DNS, RDAP and BGP intelligence for IPs and domains"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "dnspython>=2.8.0",
+  "rich>=15.0.0",
+]
+
+[project.scripts]
+tls-scanner = "tls_scanner.cli:main"
+
+[tool.setuptools]
+packages = ["tls_scanner"]
